@@ -27,6 +27,27 @@ bool ComputerSystem::initializeSharedMemory() {
         // COEN320 Task 3.3
 		// Map the shared memory object into the process's address space
         // The shared memory should be mapped to "shared_mem" (check for errors)
+
+		shm_fd = shm_open("/gunkeet_tracy_radar_shm", O_RDONLY, 0666);
+
+		if (shm_fd == -1){
+			perror("Error opening the shared memory");
+			sleep(1);
+			continue;
+		}
+
+		shared_mem = static_cast<SharedMemory*>(
+				mmap(nullptr, sizeof(SharedMemory), PROT_READ, MAP_SHARED, shm_fd, 0));
+
+		if (shared_mem == MAP_FAILED){
+			perror("Error mapping shared memory");
+			close(shm_fd);
+			shm_fd = -1;
+			shared_mem = nullptr;
+			sleep(1);
+			continue;
+		}
+
         std::cout << "Shared memory initialized successfully." << std::endl;
         return true;
 	}
@@ -134,7 +155,35 @@ void ComputerSystem::checkCollision(uint64_t currentTime, std::vector<msg_plane_
     sendCollisionToDisplay(msg_to_send);
 
     */
-    
+    std::vector<std::pair<int, int>> collisionPairs;
+
+    for (size_t i = 0; i < planes.size(); ++i) {
+        for (size_t j = i + 1; j < planes.size(); ++j) {
+            if (checkAxes(planes[i], planes[j])) {
+                collisionPairs.emplace_back(planes[i].id, planes[j].id);
+                std::cout << "Collision predicted between " << planes[i].id
+                          << " and " << planes[j].id << std::endl;
+            }
+        }
+    }
+
+    if (collisionPairs.empty()) {
+        return;
+    }
+
+    Message_inter_process msg_to_send{};
+    size_t numPairs = collisionPairs.size();
+    size_t dataSize = numPairs * sizeof(std::pair<int, int>);
+    if (dataSize > msg_to_send.data.size()) {
+        std::cerr << "Collision message too large\n";
+        return;
+    }
+
+    msg_to_send.planeID = -1;
+    msg_to_send.type = MessageType::COLLISION_DETECTED;
+    msg_to_send.dataSize = dataSize;
+    std::memcpy(msg_to_send.data.data(), collisionPairs.data(), dataSize);
+    sendCollisionToDisplay(msg_to_send);
 }
 
 bool ComputerSystem::checkAxes(msg_plane_info plane1, msg_plane_info plane2) {
@@ -145,8 +194,22 @@ bool ComputerSystem::checkAxes(msg_plane_info plane1, msg_plane_info plane2) {
     // A simple approach is to just check if their positions will be within the defined constraints (e.g., CONSTRAINT_X, CONSTRAINT_Y, CONSTRAINT_Z)
     // A more accurate approach would involve calculating their future positions based on their velocities
     // and checking if those future positions will be within the defined constraints within the time constraint
-   
-    return true; // Placeholder return value; replace with actual collision detection logic
+	//this loop will predict what is going to happen for the next 180 seconds.
+	for (int t = 0; t<= timeConstraintCollisionFreq; t++){
+		double x1 = plane1.PositionX + plane1.VelocityX * t;
+		double y1 = plane1.PositionY + plane1.VelocityY * t;
+		double z1 = plane1.PositionZ + plane1.VelocityZ * t;
+
+		double x2 = plane2.PositionX + plane2.VelocityX * t;
+		double y2 = plane2.PositionY + plane2.VelocityY * t;
+		double z2 = plane2.PositionZ + plane2.VelocityZ * t;
+
+		//if the planes are together less than 3k ft apart on x , less than 3k apart on y and less than 1k apart on z-> collision predicted
+		if (std::abs(x1-x2)< CONSTRAINT_X && std::abs(y1-y2)< CONSTRAINT_Y && std::abs(z1-z2)< CONSTRAINT_Z){
+			return true; //collision predicted
+		}
+	}
+    return false; // no collision predicated // Placeholder return value; replace with actual collision detection logic
 }
 
 
@@ -161,4 +224,5 @@ void ComputerSystem::sendCollisionToDisplay(const Message_inter_process& msg){
 	if (status == -1) {
 		perror("Computer system: Error occurred while sending message to display channel");
 	}
+	name_close(display_channel);
 }
