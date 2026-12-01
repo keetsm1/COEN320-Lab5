@@ -11,8 +11,8 @@ public:
 	CommunicationsSystem();
 	~CommunicationsSystem();
 private:
-    void HandleCommunications();
-    void messageAircraft(const Message& msg);
+    void HandleCommunications(name_attach_t* channel);
+    int messageAircraft(const Message_inter_process& msg);
     std::thread Communications_System;
 };
 

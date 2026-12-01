@@ -4,11 +4,11 @@
 #define SHARED_MEMORY_NAME "/gunkeet_tracy_radar_shm"
 
 Radar::Radar(uint64_t& tick_counter) : tick_counter_ref(tick_counter), activeBufferIndex(0), timer(1,0), stopThreads(false) {
+	 Radar_channel = NULL;
 	clearSharedMemory(); //For future Use
 	// Start threads for listening to airspace events
     Arrival_Departure = std::thread(&Radar::ListenAirspaceArrivalAndDeparture, this);
     UpdatePosition = std::thread(&Radar::ListenUpdatePosition, this);
-    Radar_channel = NULL;
 }
 
 Radar::~Radar() {
@@ -251,7 +251,7 @@ void Radar::writeToSharedMemory() {
 			//MAP_SHARED makes it so changes are visible to other process mapping same memory
 
 			mmap(nullptr, SHARED_MEMORY_SIZE, PROT_READ | PROT_WRITE, MAP_SHARED, shm_fd,0)
-			);
+	);
 
 	if (sharedMemPtr == MAP_FAILED){
 		perror("mmap");

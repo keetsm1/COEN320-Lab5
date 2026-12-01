@@ -14,6 +14,10 @@ int main() {
     // OperatorConsole console;
     // CommunicationsSystem comms;
     */
+    CommunicationsSystem comms;
+    OperatorConsole console;
+
+
     if (computerSystem.startMonitoring()) {
         computerSystem.joinThread();
     } else {

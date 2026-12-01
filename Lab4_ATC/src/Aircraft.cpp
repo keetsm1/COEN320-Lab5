@@ -1,10 +1,11 @@
-	#include <iostream>
-	#include <iomanip>
-	#include <memory>
-	#include <pthread.h>
-	#include "Aircraft.h"
-	#include "ATCTimer.h"
-
+#include <iostream>
+#include <iomanip>
+#include <memory>
+#include <pthread.h>
+#include "Aircraft.h"
+#include "ATCTimer.h"
+#include <cstring>
+#include <cerrno>
 
 	//Coen320_Lab (Task0): Radar Channel name should contain your group name
 	#define Radar "gunkeet" //attach point for AirTrafficControl
@@ -51,12 +52,11 @@
 	}
 
 
-	void Aircraft::changeHeading(double Vx, double Vy, double Vz){
-		if (Vx > 0) speedX = Vx;
-		if (Vx > 0) speedY = Vy;
-		if (Vx > 0) speedZ = Vz;
+	void Aircraft::changeHeading(double Vx, double Vy, double Vz) {
+	    speedX = Vx;
+	    speedY = Vy;
+	    speedZ = Vz;
 	}
-
 
 	int Aircraft::updatePosition() {
 		ATCTimer timer(1, 0);
@@ -136,25 +136,60 @@
 
 			// Check for incoming position update requests from Radar
 			char buffer[sizeof(Message_inter_process)];  // Buffer to handle largest message size
-			int rcvid = MsgReceive(Plane_channel->chid, buffer, sizeof(buffer), NULL);
+			_msg_info messageInfo{};
+			int rcvid = MsgReceive(Plane_channel->chid, buffer, sizeof(buffer), &messageInfo);
 
-			if (rcvid != -1) {
+			if (rcvid > 0) {
 
 				bool isInterProcess = buffer[0] & 0x01;
 				// Radar requested position data
 				if (isInterProcess){  //sporadic
-					// Message is of type Message_inter_process
-					Message_inter_process* receivedMsg = reinterpret_cast<Message_inter_process*>(buffer);
+					if (messageInfo.srcmsglen != sizeof(Message_inter_process)) {
+						MsgError(rcvid, EINVAL);
+						timer.waitTimer();
+						continue;
+					}
+					Message_inter_process command;
+					std::memcpy(&command, buffer, sizeof(command));
+					int status = 0;
 
-					// Handle different message types using switch
-					// COEN320 Lab 4_5: You need to handle different message types here
-					// These commands come from Communication System
-					/*
-					switch (receivedMsg->type) {
-						case MessageType::REQUEST_CHANGE_OF_HEADING:
-						case MessageType::REQUEST_CHANGE_POSITION:
-						....
-					*/
+					switch (command.type) {
+					case MessageType::REQUEST_CHANGE_OF_HEADING:
+					case MessageType::REQUEST_CHANGE_ALTITUDE: {
+						msg_change_heading change;
+						if (command.dataSize != sizeof(change)) {
+							status = EINVAL;
+							break;
+						}
+						std::memcpy(&change, command.data.data(), sizeof(change));
+						if (command.type == MessageType::REQUEST_CHANGE_ALTITUDE) {
+							posZ = change.altitude;
+						} else {
+							changeHeading(change.VelocityX, change.VelocityY, change.VelocityZ);
+						}
+						break;
+					}
+					case MessageType::REQUEST_CHANGE_POSITION: {
+						msg_change_position change;
+						if (command.dataSize != sizeof(change)) {
+							status = EINVAL;
+							break;
+						}
+						std::memcpy(&change, command.data.data(), sizeof(change));
+						posX = change.x;
+						posY = change.y;
+						posZ = change.z;
+						break;
+					}
+					default:
+						status = ENOSYS;
+						break;
+					}
+					if (status == 0) {
+						MsgReply(rcvid, 0, nullptr, 0);
+					} else {
+						MsgError(rcvid, status);
+					}
 				} else {  //periodic
 					// Message is of type Message
 					Message* receivedMsg = reinterpret_cast<Message*>(buffer);
