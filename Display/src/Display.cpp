@@ -50,8 +50,11 @@ int main() {
     		for (int i = 0 ; i< shared_mem->count && i<100; i++){
     			msg_plane_info plane = shared_mem-> plane_data[i];
 
+                std::cout << "Timestamp: " << shared_mem->timestamp << "\n";
+                std::cout << "Aircraft in airspace: " << shared_mem->count << "\n";
 
-                std::cout << "ID: " << plane.id << " X: " << plane.PositionX  << " Y: " << plane.PositionY << " Z: " << plane.PositionZ << "\n";
+                std::cout << "ID: " << plane.id << " X: " << plane.PositionX  << " Y: " << plane.PositionY << " Z: " << plane.PositionZ << "| Vx: "<< plane.VelocityX
+                    << " Vy:" << plane.VelocityY << " Vz:" << plane.VelocityZ << "\n";
     		}
     	}else if(started){
     		break;
