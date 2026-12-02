@@ -26,6 +26,7 @@ public:
 
     bool startMonitoring();
     void joinThread();
+    void setPredictionTime(int seconds);
 
 private:
     void monitorAirspace();
@@ -43,7 +44,7 @@ private:
     void handleTimeConstraintChange(const Message& msg);
     void sendCollisionToDisplay(const Message_inter_process& msg);
 
-    int timeConstraintCollisionFreq = 180;
+    std::atomic<int> timeConstraintCollisionFreq{180};
 
 
 

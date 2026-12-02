@@ -5,6 +5,8 @@
 #include <string>
 #include <thread>
 
+using namespace std;
+
 AirTrafficControl::AirTrafficControl() {
     // Constructor remains empty
 }
@@ -12,23 +14,23 @@ AirTrafficControl::AirTrafficControl() {
 AirTrafficControl::~AirTrafficControl() {
 }
 
-void AirTrafficControl::readPlanesFromFile(const std::string& fileName) {
-    std::ifstream file(fileName);
+void AirTrafficControl::readPlanesFromFile(const string& fileName) {
+    ifstream file(fileName);
     if (!file.is_open()) {
-        std::cerr << "Error opening file: " << fileName << std::endl;
+        cerr << "Error opening file: " << fileName << endl;
         return;
     }
 
-    std::string line;
-    while (std::getline(file, line)) {
-        std::stringstream ss(line);
+    string line;
+    while (getline(file, line)) {
+        stringstream ss(line);
         PlaneData data;
 
         ss >> data.arrivaTime >> data.id >> data.posX >> data.posY >> data.posZ
            >> data.speedX >> data.speedY >> data.speedZ;
 
         if (ss.fail()) {
-            std::cerr << "Error parsing line: " << line << std::endl;
+            cerr << "Error parsing line: " << line << endl;
             continue;  // Skip invalid lines
         }
 
@@ -45,7 +47,7 @@ void AirTrafficControl::startPlanes() {
     // For each plane data, create an Aircraft instance and start its thread
     for (const auto& data : planeData) {
         // Print the values when creating the Aircraft instance (optional)
-        std::cout << "Creating Aircraft " << data.id << ": "
+        cout << "Creating Aircraft " << data.id << ": "
                   << "Pos(" << data.posX << ", " << data.posY << ", " << data.posZ << ") "
                   << "Speed(" << data.speedX << ", " << data.speedY << ", " << data.speedZ << ") "
                   << "ArrivalTime(" << data.arrivaTime << ")\n";
@@ -59,12 +61,12 @@ void AirTrafficControl::startPlanes() {
     // Join all aircraft threads
     for (Aircraft* Plane : planes) {
         if (pthread_join(Plane->thread_id, nullptr) != 0) { // join with each plane's thread
-            std::cerr << "Error: pthread_join failed for Aircraft " << Plane->getID() << std::endl;
+            cerr << "Error: pthread_join failed for Aircraft " << Plane->getID() << endl;
             exit(1);
         }
     }
     allPlanesFinished = true;  // Set the flag after all threads are joined
-    std::cout << "All aircraft have finished their tasks and are no longer active.\n";
+    cout << "All aircraft have finished their tasks and are no longer active.\n";
 }
 
 bool AirTrafficControl::areAllPlanesFinished() const {

@@ -1,20 +1,17 @@
-#ifndef SRC_COMMUNICATIONSSYSTEM_H_
-#define SRC_COMMUNICATIONSSYSTEM_H_
-
-#include <iostream>
+#pragma once
+#include <atomic>
 #include <thread>
 #include <sys/dispatch.h>
 #include "Msg_structs.h"
-
+class ComputerSystem;
 class CommunicationsSystem {
 public:
-	CommunicationsSystem();
-	~CommunicationsSystem();
+    explicit CommunicationsSystem(ComputerSystem& computer);
+    ~CommunicationsSystem();
 private:
-    void HandleCommunications(name_attach_t* channel);
-    int messageAircraft(const Message_inter_process& msg);
-    std::thread Communications_System;
+    void run();
+    name_attach_t* channel;
+    std::atomic<bool> stopping;
+    std::thread worker;
+    ComputerSystem& computer;
 };
-
-
-#endif /* SRC_COMMUNICATIONSSYSTEM_H_ */

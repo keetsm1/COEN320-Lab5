@@ -4,6 +4,7 @@
 #include <iostream>
 #include <sys/dispatch.h>
 #include <thread>
+#include <atomic>
 #include "Msg_structs.h"
 
 class OperatorConsole {
@@ -15,7 +16,7 @@ private:
     void HandleConsoleInputs();
     void logCommand(const std::string& command);
     std::thread Operator_Console;
-    bool exit = false;
+    std::atomic<bool> stopping{false};  // Lets an idle console stop after the last aircraft
 };
 
 

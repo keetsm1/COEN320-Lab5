@@ -6,6 +6,19 @@
 #include "ATCTimer.h"
 #include <cstring>
 #include <cerrno>
+#include <chrono>
+#include <cmath>
+#include <cstdlib>
+#include <unistd.h>
+
+using namespace std;
+
+namespace {
+bool inside(double x, double y, double z) {
+    return isfinite(x) && isfinite(y) && isfinite(z) &&
+        x >= 0 && x <= 100000 && y >= 0 && y <= 100000 && z >= 15000 && z <= 40000;
+}
+}
 
 	//Coen320_Lab (Task0): Radar Channel name should contain your group name
 	#define Radar "gunkeet" //attach point for AirTrafficControl
@@ -30,7 +43,8 @@
 		int err = pthread_create(&thread_id, NULL,updatePositionThread, (void*) this);
 
 		if (err != 0){
-			std::cerr << "Error creating thread: " << strerror(err) << "\n";
+			cerr << "Error creating thread: " << strerror(err) << "\n";
+			abort();
 
 		}
 
@@ -40,179 +54,98 @@
 
 	//Print current Aircraft data
 	void Aircraft::printInitialAircraftData() const {
-		std::cout << std::left 	<< std::setw(5) << id
-								<< std::setw(5) << arrivalTime
-								<< std::setw(5) << posX
-								<< std::setw(5) << posY
-								<< std::setw(5) << posZ
-								<< std::setw(5) << speedX
-								<< std::setw(5) << speedY
-								<< std::setw(5) << speedZ
+		cout << left 	<< setw(5) << id
+								<< setw(5) << arrivalTime
+								<< setw(5) << posX
+								<< setw(5) << posY
+								<< setw(5) << posZ
+								<< setw(5) << speedX
+								<< setw(5) << speedY
+								<< setw(5) << speedZ
 								<< "\n";
 	}
 
 
 	void Aircraft::changeHeading(double Vx, double Vy, double Vz) {
-	    speedX = Vx;
-	    speedY = Vy;
-	    speedZ = Vz;
+		// Zero stops an axis and a negative speed moves in the opposite direction.
+		speedX = Vx;
+		speedY = Vy;
+		speedZ = Vz;
 	}
 
+	//Coen320_Lab4(Task5): Open the Radar channel for aircraft messages.
+	//Coen320_Lab4(Task6): Send ENTER_AIRSPACE when the aircraft arrives.
+	//Coen320_Lab4(Task7): Use QNX message passing to notify Radar.
+	//Coen320_Lab4(Task0): Create a named channel so Radar can poll this aircraft.
 	int Aircraft::updatePosition() {
-		ATCTimer timer(1, 0);
-		int currentTime = 0;  // Variable to track current time
-
-		// Wait until the arrival time has passed
-		while (currentTime < arrivalTime) {
-			timer.waitTimer();  // Wait for 1 second
-			++currentTime;
-		}
-
-		//********SEND ENTER AIRSPACE TO RADAR**************
-		//Coen320_Lab4(Task5): We are using message passing. Learn how to open a channel with Radar module
-		// Open channel with radar and verify if the channel opened successfully
-		//Use the function  with the radar channel name and parameter 0
-		//radar name of channel and param 0
-		if ((Radar_id = name_open(Radar, 0)) == -1) {
-			perror("Error occurred while creating the channel with Radar");
-			return EXIT_FAILURE;
-		}
-
-		//Coen320_Lab4(Task6): Once the arrival time is reached, send the ENTER_AIRSPACE message
-		//Read and learn how we create a message
-		Message enterAirspaceMessage = createEnterAirspaceMessage(id);
-
-		// Send message
-		//Coen320_Lab4(Task7): send the message Using the MsgSend function to Radar_id channel
-		//Parameters:
-		//Channel ID (e.g. Radar_id)
-		//Message address
-		// size of the message
-		//Respond Message address (put zero)
-		//Respond Message size (put zero)
-		//For more information use ctrl+space
-		//answer: MsgSend(Radar_id, &createEnterAirspaceMessage, sizeof(createEnterAirspaceMessage),0,0)
-
-		if (MsgSend(Radar_id,  &enterAirspaceMessage, sizeof(enterAirspaceMessage),0,0) == -1) {
-				std::cout << "Failed to send enter message to Radar!\n";
-				return EXIT_FAILURE;
-		}
-
-		//********SEND UPDATE POSITION TO RADAR**************
-		//Coen320_Lab4 (Task0): Create channel to be reachable by radar that wants to poll the Airplane
-		//To choose the polling channel concatenate your group name with the plane id
-		//Note: It is critical to not interfere with other groups
-		std::string id_str = "gunkeet"+std::to_string(id);  // Convert integer id to string
-		const char* ID = id_str.c_str();         // Convert string to const char*
-		name_attach_t* Plane_channel = name_attach(NULL, ID, 0); // For server
-
-		if (Plane_channel == NULL) {
-			std::cerr << "Could not attach plane ID: " << ID << " to channel\n";
-			return EXIT_FAILURE;
-		}
-
-		// Start the position update loop
-		while (true) {
-			// Update position based on velocity
-			posX += speedX;
-			posY += speedY;
-			posZ += speedZ;
-
-			// Debug: Print the new position
-			//std::cout << "Updated Position: (" << posX << ", " << posY << ", " << posZ << ")\n";
-
-			// Check if the plane is still within airspace boundaries
-			if (posX < airspace.lower_x_boundary || posX > airspace.upper_x_boundary ||
-				posY < airspace.lower_y_boundary || posY > airspace.upper_y_boundary ||
-				posZ < airspace.lower_z_boundary || posZ > airspace.upper_z_boundary) {
-				// Send exit airspace message and exit loop if out of bounds
-				Message exitAirspaceMessage = createExitAirspaceMessage(id);
-				if (MsgSend(Radar_id, &exitAirspaceMessage, sizeof(exitAirspaceMessage), 0, 0) == -1) {
-					std::cout << "Failed to send exit message to Radar!\n";
-					return EXIT_FAILURE;
-				}
-				break;  // Exit the loop if out of bounds
-			}
-
-			// Check for incoming position update requests from Radar
-			char buffer[sizeof(Message_inter_process)];  // Buffer to handle largest message size
-			_msg_info messageInfo{};
-			int rcvid = MsgReceive(Plane_channel->chid, buffer, sizeof(buffer), &messageInfo);
-
-			if (rcvid > 0) {
-
-				bool isInterProcess = buffer[0] & 0x01;
-				// Radar requested position data
-				if (isInterProcess){  //sporadic
-					if (messageInfo.srcmsglen != sizeof(Message_inter_process)) {
-						MsgError(rcvid, EINVAL);
-						timer.waitTimer();
-						continue;
-					}
-					Message_inter_process command;
-					std::memcpy(&command, buffer, sizeof(command));
-					int status = 0;
-
-					switch (command.type) {
-					case MessageType::REQUEST_CHANGE_OF_HEADING:
-					case MessageType::REQUEST_CHANGE_ALTITUDE: {
-						msg_change_heading change;
-						if (command.dataSize != sizeof(change)) {
-							status = EINVAL;
-							break;
-						}
-						std::memcpy(&change, command.data.data(), sizeof(change));
-						if (command.type == MessageType::REQUEST_CHANGE_ALTITUDE) {
-							posZ = change.altitude;
-						} else {
-							changeHeading(change.VelocityX, change.VelocityY, change.VelocityZ);
-						}
-						break;
-					}
-					case MessageType::REQUEST_CHANGE_POSITION: {
-						msg_change_position change;
-						if (command.dataSize != sizeof(change)) {
-							status = EINVAL;
-							break;
-						}
-						std::memcpy(&change, command.data.data(), sizeof(change));
-						posX = change.x;
-						posY = change.y;
-						posZ = change.z;
-						break;
-					}
-					default:
-						status = ENOSYS;
-						break;
-					}
-					if (status == 0) {
-						MsgReply(rcvid, 0, nullptr, 0);
-					} else {
-						MsgError(rcvid, status);
-					}
-				} else {  //periodic
-					// Message is of type Message
-					Message* receivedMsg = reinterpret_cast<Message*>(buffer);
-
-					if (receivedMsg->type == MessageType::REQUEST_POSITION) {
-						msg_plane_info positionData = {id, posX, posY, posZ, speedX, speedY, speedZ};
-						Message posUpdateMessage = createPositionUpdateMessage(id, positionData);
-
-						MsgReply(rcvid, 0, &posUpdateMessage, sizeof(posUpdateMessage)); // Send reply with position
-					}
-				}
-			}
-
-			// Wait for the next time step
-			timer.waitTimer();
-		}
-
-		name_detach(Plane_channel, 0);
-		pthread_exit(NULL);
-
-		return 0;
-	}
-
+    // Arrival times are seconds from the start of the simulation.
+    if (arrivalTime > 0) sleep(arrivalTime);
+    string name = "gunkeet" + to_string(id);
+    name_attach_t* channel = name_attach(nullptr, name.c_str(), 0);
+    if (!channel) { perror("Aircraft channel"); return 1; }
+    Radar_id = name_open("gunkeet", 0);
+    if (Radar_id == -1) { perror("Radar connection"); name_detach(channel, 0); return 1; }
+    Message event{}; event.type = MessageType::ENTER_AIRSPACE; event.planeID = id;
+    if (MsgSend(Radar_id, &event, sizeof(event), nullptr, 0) == -1) {
+        perror("Aircraft arrival"); name_close(Radar_id); name_detach(channel, 0); return 1;
+    }
+    // A deadline keeps movement on schedule even if nobody sends a QNX message.
+    auto next = chrono::steady_clock::now() + chrono::seconds(1);
+    while (true) {
+        auto now = chrono::steady_clock::now();
+        // Move the aircraft once per second, even if no messages arrive so we know when it leaves the airspace.
+        while (now >= next) {
+            posX += speedX; posY += speedY; posZ += speedZ;
+            next += chrono::seconds(1);
+            if (!inside(posX, posY, posZ)) goto departed;
+        }
+        uint64_t timeout = chrono::duration_cast<chrono::nanoseconds>(next-now).count();
+        TimerTimeout(CLOCK_MONOTONIC, _NTO_TIMEOUT_RECEIVE, nullptr, &timeout, nullptr);
+        union { Message local; Message_inter_process command; struct _pulse pulse; } buffer{};
+        struct _msg_info info{};
+        int rcvid = MsgReceive(channel->chid, &buffer, sizeof(buffer), &info);
+        if (rcvid == -1) { if (errno == ETIMEDOUT || errno == EINTR) continue; perror("Aircraft receive"); break; }
+        if (rcvid == 0) { if (buffer.pulse.code == _PULSE_CODE_DISCONNECT) ConnectDetach(buffer.pulse.scoid); continue; }
+        if (info.srcmsglen == sizeof(Message) && !buffer.local.header && buffer.local.type == MessageType::REQUEST_POSITION) {
+            msg_plane_info reply{id, posX, posY, posZ, speedX, speedY, speedZ};
+            // Send a copy in the QNX reply; this local value disappears after the request.
+            MsgReply(rcvid, 0, &reply, sizeof(reply));
+            continue;
+        }
+        // The Computer sends commands in a separate, fixed-size message format.
+        if (info.srcmsglen != sizeof(Message_inter_process) || !buffer.command.header) { MsgError(rcvid, EINVAL); continue; }
+        const auto& command = buffer.command;
+        int error = 0;
+        if (command.type == MessageType::REQUEST_CHANGE_OF_HEADING || command.type == MessageType::REQUEST_CHANGE_ALTITUDE) {
+            msg_change_heading change{};
+            if (command.dataSize != sizeof(change)) error = EINVAL;
+            else {
+                memcpy(&change, command.data.data(), sizeof(change));
+                if (command.type == MessageType::REQUEST_CHANGE_ALTITUDE) {
+                    // Changing altitude must not change horizontal position or velocity.
+                    if (!inside(posX, posY, change.altitude)) error = ERANGE;
+                    else posZ = change.altitude;
+                } else if (!isfinite(change.VelocityX) || !isfinite(change.VelocityY) || !isfinite(change.VelocityZ)) error = EINVAL;
+                else changeHeading(change.VelocityX, change.VelocityY, change.VelocityZ);
+            }
+        } else if (command.type == MessageType::REQUEST_CHANGE_POSITION) {
+            msg_change_position change{};
+            if (command.dataSize != sizeof(change)) error = EINVAL;
+            else { memcpy(&change, command.data.data(), sizeof(change));
+                if (!inside(change.x, change.y, change.z)) error = ERANGE;
+                else { posX=change.x; posY=change.y; posZ=change.z; }
+            }
+        } else error = ENOSYS;
+        if (error) MsgError(rcvid, error); else MsgReply(rcvid, 0, nullptr, 0);
+    }
+departed:
+    // Tell Radar before closing the aircraft's channel so it can stop polling us.
+    event.type = MessageType::EXIT_AIRSPACE;
+    if (MsgSend(Radar_id, &event, sizeof(event), nullptr, 0) == -1) perror("Aircraft departure");
+    name_close(Radar_id);
+    name_detach(channel, 0);
+    return 0;
+}
 
 	int Aircraft::getArrivalTime() {
 		return arrivalTime;
@@ -231,7 +164,7 @@
 		return msg;
 	}
 
-	//Coen320_Lab4(Task3): complete the createPositionUpdateMessage function with what you learned above
+	//Coen320_Lab4(Task3 and 4): complete the createPositionUpdateMessage function with what you learned above
 	Message Aircraft::createExitAirspaceMessage(int planeID){
 
 		Message msg;
@@ -241,16 +174,3 @@
 
 		return msg;
 	}
-	//Coen320_Lab4(Task4): complete the createPositionUpdateMessage function with what you learned above
-	Message Aircraft::createPositionUpdateMessage(int planeID, const msg_plane_info& info) {
-
-		Message msg;
-		msg.type = MessageType::POSITION_UPDATE ; // Use the correct Message type
-		msg.planeID = planeID;// Use the passed Plane ID
-		msg.data = (void*)&info;  // Allocate and copy info data
-
-		return msg;
-
-	}
-
-

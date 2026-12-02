@@ -1,5 +1,7 @@
 #include "ATCTimer.h"
 
+using namespace std;
+
 // Constructor to initialize timer with seconds and milliseconds
 ATCTimer::ATCTimer(uint32_t sec, uint32_t msec) {
 	// Create a message channel for communication
@@ -9,7 +11,7 @@ ATCTimer::ATCTimer(uint32_t sec, uint32_t msec) {
 
 	// Error handling if connection fails
 	if(connection_id == -1){
-		std::cerr << "Timer, Connect Attach error : " << errno << "\n";
+		cerr << "Timer, Connect Attach error : " << errno << "\n";
 	}
 	
 	// Initialize the signal event for the timer
@@ -17,7 +19,7 @@ ATCTimer::ATCTimer(uint32_t sec, uint32_t msec) {
 
 	// Create the timer with real-time clock and the signal event
 	if (timer_create(CLOCK_REALTIME, &sig_event, &timer_id) == -1){
-		std::cerr << "Timer, Init error : " << errno << "\n";
+		cerr << "Timer, Init error : " << errno << "\n";
 	}
 	
 	// Set up the timer specifications (interval and initial expiration)

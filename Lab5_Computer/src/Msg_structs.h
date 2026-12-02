@@ -1,6 +1,7 @@
 #pragma once
 #include <atomic>
 #include <array>
+#include <pthread.h>
 
 enum class MessageType {
     ENTER_AIRSPACE,
@@ -16,6 +17,8 @@ enum class MessageType {
 	COLLISION_DETECTED
 };
 
+// Radar and aircraft use this format inside the Lab4_ATC process.
+// Do not send its data pointer to another process.
 struct Message {
     bool header; //intra process; 1: interprocess
 	MessageType type;
@@ -40,19 +43,21 @@ typedef struct {
 } msg_change_position;
 
 // Shared memory structure
+// All three projects must use the same layout.
 struct SharedMemory {
-    msg_plane_info plane_data[100];
+    pthread_mutex_t mutex;  // Protect the snapshot while any process reads or writes it
+    msg_plane_info plane_data[100];  // Latest positions; at most 100 aircraft
     int count;  // Keep track of the number of planes in the buffer
-    std::atomic<bool> is_empty;  // New flag to indicate if there are no planes in the buffer
-    bool start;
-    uint64_t timestamp;  // Timestamp of the last write
+    bool finished;  // True only after all scheduled aircraft have finished
+    uint64_t timestamp;  // Time of the last radar scan, in seconds
 };
 
+// Commands and warnings carry their data by value in a QNX message.
 struct Message_inter_process {
 	bool header; //intra process; 1: interprocess
 	MessageType type;
     int planeID;
-    std::array<char, 256> data;  // Pointer to the message data
+    std::array<char, 256> data;  // Serialized command or collision data
     size_t dataSize;  // Size of the serialized data
 };
 

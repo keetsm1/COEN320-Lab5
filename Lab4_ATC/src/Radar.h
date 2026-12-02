@@ -24,7 +24,8 @@
 
 class Radar {
 public:
-	Radar(uint64_t& tick_counter);
+	Radar();
+    void finish();
     ~Radar();
 
     void ListenAirspaceArrivalAndDeparture();
@@ -37,7 +38,6 @@ public:
 
 private:
 
-    uint64_t& tick_counter_ref;  // Store tick_counter as a reference
     std::unordered_set<int> planesInAirspace ;
 
     std::thread Arrival_Departure;
@@ -59,7 +59,7 @@ private:
     std::vector<msg_plane_info> planesInAirspaceData[2];
     std::atomic<int> activeBufferIndex; // Index of the active buffer
 
-    ATCTimer timer;
+    // Aircraft and Radar use timed receives rather than a separate timer channel.
 
     // Shared memory pointer
     SharedMemory* sharedMemPtr = nullptr;  // Update pointer type to match the structure
